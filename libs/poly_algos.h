@@ -530,11 +530,13 @@ requires is_vec<t_vec>
 
 	// vertices
 	t_cont<t_vec> vertices;
+	t_cont<t_vec> vert_uvs;
 	vertices.reserve(num_points);
+	vert_uvs.reserve(num_points);
 
 	// inner vertex
 	//vertices.push_back(create<t_vec>({ 0, 0, 0 }));
-	for(std::size_t pt=0; pt<num_points; ++pt)
+	for(std::size_t pt = 0; pt < num_points; ++pt)
 	{
 		const t_real phi = t_real(pt)/t_real(num_points) * t_real(2)*pi<t_real>;
 		const t_real c = std::cos(phi);
@@ -543,18 +545,21 @@ requires is_vec<t_vec>
 		// outer vertices
 		t_vec vert = create<t_vec>({ r*c, r*s, 0 });
 		vertices.emplace_back(std::move(vert));
+
+		t_vec vert_uv = create<t_vec>({ c, s });
+		vert_uvs.emplace_back(std::move(vert_uv));
 	}
 
 	// faces, normals & uvs
 	t_cont<t_cont<std::size_t>> faces;
 	t_cont<t_vec> normals;
-	t_cont<t_cont<t_vec>> uvs;	// TODO
+	t_cont<t_cont<t_vec>> uvs;
 
 	// directly generate triangles
 	/*for(std::size_t face=0; face<num_points; ++face)
 	{
 		std::size_t idx0 = face + 1;	// outer 1
-		std::size_t idx1 = (face == num_points-1 ? 1 : face + 2);	// outer 2
+		std::size_t idx1 = (face == num_points - 1 ? 1 : face + 2);	// outer 2
 		std::size_t idx2 = 0;	// inner
 
 		faces.push_back({ idx0, idx1, idx2 });
@@ -563,7 +568,8 @@ requires is_vec<t_vec>
 	t_cont<std::size_t> face(num_points);
 	std::iota(face.begin(), face.end(), 0);
 	faces.emplace_back(std::move(face));
-	normals.emplace_back(create<t_vec>({0,0,1}));
+	normals.emplace_back(create<t_vec>({0, 0, 1}));
+	uvs.emplace_back(std::move(vert_uvs));
 
 	return std::make_tuple(vertices, faces, normals, uvs);
 }
@@ -611,7 +617,7 @@ requires is_vec<t_vec>
 	for(std::size_t face=0; face<num_points; ++face)
 	{
 		std::size_t idx0 = face + 1;	// outer 1
-		std::size_t idx1 = (face == num_points-1 ? 1 : face + 2);	// outer 2
+		std::size_t idx1 = (face == num_points - 1 ? 1 : face + 2);	// outer 2
 		std::size_t idx2 = 0;	// inner
 
 		faces.emplace_back(t_cont<std::size_t>{ idx0, idx1, idx2 });
@@ -695,8 +701,8 @@ requires is_vec<t_vec>
 	{
 		std::size_t idx0 = face*2 + 0;	// top 1
 		std::size_t idx1 = face*2 + 1;	// bottom 1
-		std::size_t idx2 = (face >= num_points-1 ? 1 : face*2 + 3);	// bottom 2
-		std::size_t idx3 = (face >= num_points-1 ? 0 : face*2 + 2);	// top 2
+		std::size_t idx2 = (face >= num_points - 1 ? 1 : face*2 + 3);	// bottom 2
+		std::size_t idx3 = (face >= num_points - 1 ? 0 : face*2 + 2);	// top 2
 
 		t_vec n = cross<t_vec>({vertices[idx3]-vertices[idx0], vertices[idx1]-vertices[idx0]});
 		n /= norm<t_vec>(n);
@@ -705,11 +711,11 @@ requires is_vec<t_vec>
 		normals.emplace_back(std::move(n));
 
 
-		t_real u1 = vertices_u[idx0];
-		t_real u2 = (face >= num_points-1 ? 1 : vertices_u[idx3]);
+		t_real u1 = vertices_u[idx0 % num_points];
+		t_real u2 = (face >= num_points - 1 ? 1 : vertices_u[idx3 % num_points]);
 		uvs.emplace_back(t_cont<t_vec>{
-			create<t_vec>({u1,1}), create<t_vec>({u1,0}),
-			create<t_vec>({u2,0}), create<t_vec>({u2,1}) });
+			create<t_vec>({u1, 1}), create<t_vec>({u1, 0}),
+			create<t_vec>({u2, 0}), create<t_vec>({u2, 1}) });
 	}
 
 
