@@ -1949,7 +1949,6 @@ requires is_mat<t_mat> && is_vec<t_vec>
 
 #if MATH_USE_FLAT_DET == 0
 	const T fullDet = det<t_mat, t_vec>(mat);
-
 #else
 	//using t_matvec = std::vector<T>;
 	//const t_matvec matFlat = convert<t_matvec, t_mat>(mat);
@@ -1962,6 +1961,15 @@ requires is_mat<t_mat> && is_vec<t_vec>
 		return std::make_tuple(t_mat(), false);
 
 	t_mat matInv = create<t_mat>(N, N);
+	if(N == 0)
+	{
+		return std::make_tuple(matInv, true);
+	}
+	else if(N == 1)
+	{
+		matInv(0, 0) = 1. / fullDet;
+		return std::make_tuple(matInv, true);
+	}
 
 	for(t_idx i = 0; i < N; ++i)
 	{
@@ -1971,15 +1979,14 @@ requires is_mat<t_mat> && is_vec<t_vec>
 			// careful with size1() and size2() of static matrices (not fulfilling is_dyn_mat!
 			const t_mat subMat = submat<t_mat>(mat, i, j);
 			const T subDet = det<t_mat, t_vec>(subMat);
-
 #else
 			// alternatively, better for static matrices:
 			const t_vec subMat = flat_submat<t_vec>(matFlat, N, N, i, j);
 			const T subDet = flat_det<t_vec>(subMat, N-1);
 #endif
 
-			const T sgn = ((i+j) % 2) == 0 ? T(1) : T(-1);
-			matInv(j,i) = sgn * subDet;
+			const T sgn = ((i + j) % 2) == 0 ? T(1) : T(-1);
+			matInv(j, i) = sgn * subDet;
 		}
 	}
 
