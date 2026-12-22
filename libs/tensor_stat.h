@@ -13,6 +13,7 @@
 #define __TENSOR_STAT_H__
 
 #include <array>
+#include <limits>
 
 #include "variadic_algos.h"
 
@@ -343,7 +344,7 @@ public:
 	constexpr auto contract() const noexcept
 	{
 		// remove indices
-		constexpr const t_size idx2_new = idx2 > idx1 ? idx2-1 : idx2;
+		constexpr const t_size idx2_new = idx2 > idx1 ? idx2 - 1 : idx2;
 
 		constexpr const auto seq = std::index_sequence<SIZES...>();
 		constexpr const auto seq_rm1 = seq_rm<std::index_sequence, idx1>(seq);
@@ -766,20 +767,20 @@ public:
 	 * get a sub-matrix by removing a column and row
 	 */
 	template<t_size ROW, t_size COL>
-	constexpr Matrix<t_scalar, SIZE1-1, SIZE2-1>
+	constexpr Matrix<t_scalar, SIZE1 - 1, SIZE2 - 1>
 	submatrix() const noexcept
 	{
-		using t_submat = Matrix<t_scalar, SIZE1-1, SIZE2-1>;
+		using t_submat = Matrix<t_scalar, SIZE1 - 1, SIZE2 - 1>;
 		t_submat mat;
 
-		for(t_size row = 0; row < SIZE1 - 1; ++row)
+		for(t_size row = 0; row + 1 < SIZE1; ++row)
 		{
-			t_size row_org = row>=ROW ? row + 1 : row;
+			t_size row_org = row >= ROW ? row + 1 : row;
 
 #ifdef __TENSOR_USE_DYN_LOOPS__
-			for(t_size col = 0; col < SIZE2 - 1; ++col)
+			for(t_size col = 0; col + 1 < SIZE2; ++col)
 			{
-				t_size col_org = col>=COL ? col + 1 : col;
+				t_size col_org = co l>= COL ? col + 1 : col;
 				mat(row, col) = (*this)(row_org, col_org);
 			}
 #else
@@ -788,10 +789,10 @@ public:
 			{
 				( [&mat, row, row_org, this]() -> void
 				{
-					constexpr t_size col_org = col>=COL ? col+1 : col;
+					constexpr t_size col_org = col >= COL ? col + 1 : col;
 					mat(row, col) = (*this)(row_org, col_org);
 				}(), ...);
-			}(std::make_integer_sequence<t_size, SIZE2-1>());
+			}(std::make_integer_sequence<t_size, SIZE2 - 1>());
 #endif
 		}
 
@@ -814,12 +815,12 @@ public:
 		}
 		else if constexpr(N == 1)
 		{
-			return t_tensor::template get<0,0>();
+			return t_tensor::template get<0, 0>();
 		}
 		else if constexpr(N == 2)
 		{
-			return t_tensor::template get<0,0>()*t_tensor::template get<1,1>()
-				- t_tensor::template get<1,0>()*t_tensor::template get<0,1>();
+			return t_tensor::template get<0, 0>()*t_tensor::template get<1, 1>()
+				- t_tensor::template get<1, 0>()*t_tensor::template get<0, 1>();
 		}
 		else if constexpr(N > 2)
 		{
@@ -830,9 +831,9 @@ public:
 			{
 				return
 				(
-					(t_tensor::template get<row, col>()               // element
-					* (((row+col) % 2) ? t_scalar(-1) : t_scalar(1))  // sign
-					* submatrix<row, col>().determinant())            // sub-determinant
+					(t_tensor::template get<row, col>()                 // element
+					* (((row + col) % 2) ? t_scalar(-1) : t_scalar(1))  // sign
+					* submatrix<row, col>().determinant())              // sub-determinant
 				+ ...);
 			}(std::make_integer_sequence<t_size, N>());
 		}
@@ -854,7 +855,8 @@ public:
 		t_matrix invmat;
 		t_scalar thedet = this->determinant();
 
-		if(std::abs(thedet) < t_tensor::m_eps)
+		// TODO: scale eps according to the magnitudes of the matrix elements, see inv_det()
+		if(std::abs(thedet) <= t_tensor::m_eps /** elem_scale*/)
 		{
 			if(ok)
 				*ok = false;

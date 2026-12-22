@@ -188,6 +188,8 @@ public:
 	 */
 	t_size size(t_size i) const noexcept
 	{
+		if(i >= m_sizes.size())
+			return 0;
 		return m_sizes[i];
 	}
 
@@ -677,6 +679,7 @@ public:
 	{
 		using t_vector = VectorDyn<t_scalar, t_size, t_cont_templ>;
 
+		//auto [mat_inv, _ok] = inv_det<t_matrix, t_vector>(*this);
 		auto [mat_inv, _ok] = inv<t_matrix, t_vector>(*this);
 		if(ok)
 			*ok = _ok;
