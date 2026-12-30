@@ -19,8 +19,8 @@
 namespace test = boost::unit_test;
 namespace ty = boost::typeindex;
 
-#include "tensor.h"
-#include "tensor_stat.h"
+#include "libs/tensor.h"
+#include "libs/tensor_stat.h"
 
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(test_tensor, t_real, decltype(std::tuple<float, double, long double>{}))

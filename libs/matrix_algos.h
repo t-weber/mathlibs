@@ -1560,6 +1560,7 @@ requires is_vec<t_vec> && is_mat<t_mat>
 /**
  * matrix to mirror [a, b, c, ...] into, e.g.,  [a, b', 0, 0]
  * @see (Scarpino11), p. 268
+ * @see https://en.wikipedia.org/wiki/Householder_transformation#QR_decomposition
  */
 template<class t_mat, class t_vec>
 std::tuple<t_mat, bool> ortho_mirror_zero_op(const t_vec& vec, decltype(vec.size()) row)
@@ -1570,15 +1571,29 @@ requires is_vec<t_vec> && is_mat<t_mat>
 
 	const t_size N = vec.size();
 
+	bool is_zero = true;
+	for(t_size idx = row + 1; idx < N; ++idx)
+	{
+		if(equals_0(vec[idx]))
+			continue;
+		is_zero = false;
+		break;
+	}
+	if(is_zero)
+		return std::make_tuple(unit<t_mat>(N, N), false);
+
 	t_vec vecSub = zero<t_vec>(N);
-	for(t_size i = 0; i < row; ++i)
-		vecSub[i] = vec[i];
+	for(t_size idx = 0; idx < row; ++idx)
+		vecSub[idx] = vec[idx];
 
 	// norm of rest vector
 	T n = T(0);
-	for(t_size i = row; i < N; ++i)
-		n += vec[i]*vec[i];
+	for(t_size idx = row; idx < N; ++idx)
+		n += vec[idx]*vec[idx];
+
 	vecSub[row] = std::sqrt(n);
+	if(std::real(vec[row]) < std::real(T(0)))
+		vecSub[row] = -vecSub[row];
 
 	const t_vec vecOp = vec - vecSub;
 
@@ -1610,7 +1625,7 @@ requires is_mat<t_mat> && is_vec<t_vec>
 	t_mat Q = unit<t_mat>(N, N);
 
 	size_t num_mirrors = 0;
-	for(size_t icol = 0; icol < N-1; ++icol)
+	for(size_t icol = 0; icol + 1 < N; ++icol)
 	{
 		t_vec vecCol = col<t_mat, t_vec>(R, icol);
 		const auto [matMirror, reflected] = ortho_mirror_zero_op<t_mat, t_vec>(vecCol, icol);
@@ -1930,35 +1945,258 @@ requires is_mat<t_mat>
 
 
 /**
- * inverted matrix
+ * get a vector with the maximum elements per row of a matrix
+ */
+template<class t_mat, class t_vec, bool abs = true>
+t_vec row_max(const t_mat& mat)
+requires is_mat<t_mat> && is_vec<t_vec>
+{
+	using t_idx = decltype(mat.size1());
+	using t_real = decltype(std::real(typename t_vec::value_type{}));
+
+	t_vec vec = zero<t_vec>(mat.size1());
+	if constexpr(!abs)
+	{
+		for(t_idx row = 0; row < mat.size1(); ++row)
+			vec[row] = -std::numeric_limits<t_real>::max();
+	}
+
+	for(t_idx row = 0; row < mat.size1(); ++row)
+	for(t_idx col = 0; col < mat.size2(); ++col)
+	{
+		if constexpr(abs)
+			vec[row] = std::max(vec[row], std::abs(mat(row, col)));
+		else
+			vec[row] = std::max(vec[row], mat(row, col));
+	}
+
+	return vec;
+}
+
+
+/**
+ * the the index of the maximum element of a vector
+ */
+template<class t_vec, bool abs = true,
+	class t_idx = decltype(t_vec{}.size())>
+t_idx max_idx(const t_vec& vec, t_idx start_idx = 0)
+{
+	using t_real = decltype(std::real(typename t_vec::value_type{}));
+
+	t_idx max_idx = start_idx;
+	if(vec.size() == 0)
+		return max_idx;
+
+	if constexpr(abs)
+	{
+		t_real max_elem = std::abs(vec[max_idx]);
+
+		for(t_idx idx = start_idx + 1; idx < vec.size(); ++idx)
+		{
+			if(std::abs(vec[idx]) <= max_elem)
+				continue;
+
+			max_idx = idx;
+			max_elem = std::abs(vec[max_idx]);
+		}
+	}
+	else
+	{
+		t_real max_elem = vec[max_idx];
+
+		for(t_idx idx = start_idx + 1; idx < vec.size(); ++idx)
+		{
+			if(vec[idx] <= max_elem)
+				continue;
+
+			max_idx = idx;
+			max_elem = vec[max_idx];
+		}
+	}
+
+	return max_idx;
+}
+
+
+/**
+ * swaps two rows in a matrix
+ */
+template<class t_mat, class t_idx = decltype(t_mat{}.size1())>
+t_mat swap_row(const t_mat& _mat, t_idx row1, t_idx row2)
+requires is_mat<t_mat>
+{
+	if(row1 == row2 || row1 >= _mat.size1() || row2 >= _mat.size1())
+		return _mat;
+
+	t_mat mat = _mat;
+
+	for(t_idx col = 0; col < mat.size2(); ++col)
+		std::swap(mat(row1, col), mat(row2, col));
+
+	return mat;
+}
+
+
+/**
+ * swaps two columns in a matrix
+ */
+template<class t_mat, class t_idx = decltype(t_mat{}.size1())>
+t_mat swap_col(const t_mat& _mat, t_idx col1, t_idx col2)
+requires is_mat<t_mat>
+{
+	if(col1 == col2 || col1 >= _mat.size2() || col2 >= _mat.size2())
+		return _mat;
+
+	t_mat mat = _mat;
+
+	for(t_idx row = 0; row < mat.size1(); ++row)
+		std::swap(mat(row, col1), mat(row, col2));
+
+	return mat;
+}
+
+
+/**
+ * multiply the elements of a vector
+ */
+template<class t_vec, class t_elem = typename t_vec::value_type>
+t_elem mult_elems(const t_vec& vec)
+requires is_vec<t_vec>
+{
+	using t_idx = decltype(vec.size());
+
+	if(vec.size() == 0)
+		return t_elem{};
+
+	t_elem elem = vec[0];
+	for(t_idx idx = 1; idx < vec.size(); ++idx)
+		elem *= vec[idx];
+
+	return elem;
+}
+
+
+/**
+ * multiply the elements of a matrix row
+ */
+template<class t_mat, class t_elem = typename t_mat::value_type,
+	class t_idx = decltype(t_mat{}.size1())>
+t_mat mult_row(const t_mat& _mat, t_idx row, const t_elem& elem)
+requires is_mat<t_mat>
+{
+	const t_idx ROWS = _mat.size1();
+	if(row >= ROWS)
+		return _mat;
+
+	t_mat mat = _mat;
+	const t_idx COLS = _mat.size2();
+	for(t_idx col = 0; col < COLS; ++col)
+		mat(row, col) *= elem;
+
+	return mat;
+}
+
+
+/**
+ * multiply the elements of a matrix column
+ */
+template<class t_mat, class t_elem = typename t_mat::value_type,
+	class t_idx = decltype(t_mat{}.size1())>
+t_mat mult_col(const t_mat& _mat, t_idx col, const t_elem& elem)
+requires is_mat<t_mat>
+{
+	const t_idx COLS = _mat.size2();
+	if(col >= COLS)
+		return _mat;
+
+	t_mat mat = _mat;
+	const t_idx ROWS = _mat.size1();
+	for(t_idx row = 0; row < ROWS; ++row)
+		mat(row, col) *= elem;
+
+	return mat;
+}
+
+
+/**
+ * add a row vector to a matrix row
+ */
+template<class t_mat, class t_vec,
+	class t_elem = typename t_mat::value_type,
+	class t_idx = decltype(t_mat{}.size1())>
+t_mat add_row(const t_mat& _mat, t_idx row, const t_vec& vec)
+requires is_mat<t_mat>
+{
+	const t_idx ROWS = _mat.size1();
+	const t_idx COLS = _mat.size2();
+	if(row >= ROWS)
+		return _mat;
+	if(COLS != vec.size())
+		return _mat;
+
+	t_mat mat = _mat;
+	for(t_idx col = 0; col < COLS; ++col)
+		mat(row, col) += vec[col];
+
+	return mat;
+}
+
+
+/**
+ * add a column vector to a matrix column
+ */
+template<class t_mat, class t_vec,
+	class t_elem = typename t_mat::value_type,
+	class t_idx = decltype(t_mat{}.size1())>
+t_mat add_col(const t_mat& _mat, t_idx col, const t_vec& vec)
+requires is_mat<t_mat>
+{
+	const t_idx ROWS = _mat.size1();
+	const t_idx COLS = _mat.size2();
+	if(col >= COLS)
+		return _mat;
+	if(ROWS != vec.size())
+		return _mat;
+
+	t_mat mat = _mat;
+	for(t_idx row = 0; row < ROWS; ++row)
+		mat(row, col) += vec[row];
+
+	return mat;
+}
+
+
+/**
+ * invert matrix by determinant
  * @see https://en.wikipedia.org/wiki/Invertible_matrix#In_relation_to_its_adjugate
  * @see https://en.wikipedia.org/wiki/Adjugate_matrix
  */
-template<class t_mat, class t_vec>
-std::tuple<t_mat, bool> inv(const t_mat& mat)
+template<class t_mat, class t_vec,
+	class t_elem = typename t_mat::value_type, class t_real = decltype(std::real(t_elem{}))>
+std::tuple<t_mat, bool> inv_det(const t_mat& mat,
+	t_real eps = std::numeric_limits<t_real>::epsilon())
 requires is_mat<t_mat> && is_vec<t_vec>
 {
-	using T = typename t_mat::value_type;
 	using t_idx = decltype(mat.size1());
-
 	const t_idx N = mat.size1();
 
 	// fail if matrix is not square
 	if(N != mat.size2())
-		return std::make_tuple(t_mat(), false);
+		return std::make_tuple(t_mat{}, false);
 
 #if MATH_USE_FLAT_DET == 0
-	const T fullDet = det<t_mat, t_vec>(mat);
+	const t_elem fullDet = det<t_mat, t_vec>(mat);
 #else
-	//using t_matvec = std::vector<T>;
+	//using t_matvec = std::vector<t_elem>;
 	//const t_matvec matFlat = convert<t_matvec, t_mat>(mat);
 	const auto& matFlat = matvec_adapter<t_mat>{mat};
-	const T fullDet = flat_det<t_vec>(matFlat, N);
+	const t_elem fullDet = flat_det<t_vec>(matFlat, N);
 #endif
 
 	// fail if determinant is zero
-	if(equals<T>(fullDet, 0))
-		return std::make_tuple(t_mat(), false);
+	t_real elem_scale = mult_elems<t_vec>(row_max<t_mat, t_vec, true>(mat));
+	if(equals_0<t_elem>(fullDet, t_real(N) * eps * elem_scale))
+		return std::make_tuple(t_mat{}, false);
 
 	t_mat matInv = create<t_mat>(N, N);
 	if(N == 0)
@@ -1978,19 +2216,74 @@ requires is_mat<t_mat> && is_vec<t_vec>
 #if MATH_USE_FLAT_DET == 0
 			// careful with size1() and size2() of static matrices (not fulfilling is_dyn_mat!
 			const t_mat subMat = submat<t_mat>(mat, i, j);
-			const T subDet = det<t_mat, t_vec>(subMat);
+			const t_elem subDet = det<t_mat, t_vec>(subMat);
 #else
 			// alternatively, better for static matrices:
 			const t_vec subMat = flat_submat<t_vec>(matFlat, N, N, i, j);
-			const T subDet = flat_det<t_vec>(subMat, N-1);
+			const t_elem subDet = flat_det<t_vec>(subMat, N - 1);
 #endif
 
-			const T sgn = ((i + j) % 2) == 0 ? T(1) : T(-1);
+			const t_elem sgn = ((i + j) % 2) == 0 ? t_real(1) : t_real(-1);
 			matInv(j, i) = sgn * subDet;
 		}
 	}
 
 	matInv = matInv / fullDet;
+	return std::make_tuple(matInv, true);
+}
+
+
+/**
+ * invert matrix by gaussian elimination (more stable than determinant method above)
+ * @see https://en.wikipedia.org/wiki/Gaussian_elimination
+ */
+template<class t_mat, class t_vec,
+	class t_elem = typename t_mat::value_type, class t_real = decltype(std::real(t_elem{}))>
+std::tuple<t_mat, bool> inv(const t_mat& _mat,
+	t_real eps = std::numeric_limits<t_real>::epsilon())
+requires is_mat<t_mat> && is_vec<t_vec>
+{
+	using t_idx = decltype(_mat.size1());
+	const t_idx N = _mat.size1();
+
+	// fail if matrix is not square
+	if(N != _mat.size2())
+		return std::make_tuple(t_mat{}, false);
+
+	t_mat mat = _mat, matInv = unit<t_mat>(N, N);
+	t_vec row_scale = row_max<t_mat, t_vec, true>(mat);
+
+	for(t_idx diag_idx = 0; diag_idx < N; ++diag_idx)
+	{
+		// find row with largest element
+		t_idx pivot_row_idx = max_idx<t_vec, true>(col<t_mat, t_vec>(mat, diag_idx), diag_idx);
+		if(std::abs(mat(pivot_row_idx, diag_idx)) <= t_real(N) * eps * std::real(row_scale[pivot_row_idx]))
+			return std::make_tuple(t_mat{}, false);
+
+		// move up row with largest pivot element
+		std::swap(row_scale[pivot_row_idx], row_scale[diag_idx]);
+		matInv = swap_row<t_mat>(matInv, pivot_row_idx, diag_idx);
+		mat = swap_row<t_mat>(mat, pivot_row_idx, diag_idx);
+
+		// scale row so that the leading element is one...
+		matInv = mult_row<t_mat>(matInv, diag_idx, t_real(1)/mat(diag_idx, diag_idx));
+		mat = mult_row<t_mat>(mat, diag_idx, t_real(1)/mat(diag_idx, diag_idx));
+
+		for(t_idx row_idx = 0; row_idx < N; ++row_idx)
+		{
+			if(row_idx == diag_idx)
+				continue;
+
+			const t_elem& elem = mat(row_idx, diag_idx);
+			if(equals_0<t_elem>(elem, t_real(N) * eps * std::real(row_scale[row_idx])))
+				continue;  // already zero, nothing to do
+
+			// ... rescale it and subtract it from the other rows
+			matInv = add_row<t_mat, t_vec>(matInv, row_idx, -elem*row<t_mat, t_vec>(matInv, diag_idx));
+			mat = add_row<t_mat, t_vec>(mat, row_idx, -elem*row<t_mat, t_vec>(mat, diag_idx));
+		}  // row_idx
+	}  // diag_idx
+
 	return std::make_tuple(matInv, true);
 }
 
@@ -2106,7 +2399,7 @@ requires is_basic_vec<t_vec>
 			for(const t_vec& vec : vecs)
 			{
 				for(t_size col_idx = 0; col_idx < N; ++col_idx)
-					mat[(row_idx+1)*N + col_idx] = vec[col_idx];
+					mat[(row_idx + 1)*N + col_idx] = vec[col_idx];
 				++row_idx;
 			}
 
@@ -2139,7 +2432,7 @@ requires is_vec<t_vec>
 
 	// are line and plane parallel?
 	const T dir_n = inner<t_vec>(lineDir, planeNorm);
-	if(equals<T>(dir_n, 0, eps))
+	if(equals_0<T>(dir_n, eps))
 	{
 		const T org_n = inner<t_vec>(lineOrg, planeNorm);
 		// line on plane?
@@ -2233,7 +2526,7 @@ requires is_vec<t_vec>
 		return t_cont<t_vec>{};
 
 	// one intersection
-	if(equals(rt, T(0), eps))
+	if(equals_0<T>(rt, eps))
 	{
 		T lam = proj/lenDir;
 		if(!only_segment || (only_segment && lam >= T(0) && lam < T(1)))
@@ -2333,7 +2626,7 @@ requires is_vec<t_vec>
 		inters.emplace_back(std::move(pos1b));
 
 	// second intersection
-	if(!equals<T>(rt, T(0), eps))
+	if(!equals_0<T>(rt, eps))
 	{
 		T x2 = (factors + rt) / div;
 		T y2a = std::sqrt(r1_2 - x2*x2);
@@ -2493,7 +2786,7 @@ requires is_vec<t_vec>
 	const T d_det = d11*d22 - d12*d12;
 
 	// check if matrix is invertible
-	if(equals<T>(d_det, 0, eps))
+	if(equals_0<T>(d_det, eps))
 		return std::make_tuple(t_vec(), t_vec(), false, 0, 0, 0);
 
 	// inverse (symmetric)
@@ -2551,7 +2844,7 @@ requires is_vec<t_vec>
 	const T lenCross = norm<t_vec>(lineDir);
 
 	// planes parallel or coinciding
-	if(equals<T>(lenCross, 0))
+	if(equals_0<T>(lenCross))
 	{
 		const bool bCoincide = equals<T>(plane1_d, plane2_d);
 		return std::make_tuple(t_vec(), t_vec(), bCoincide ? 2 : 0);
@@ -2814,7 +3107,7 @@ requires is_vec<t_vec> && is_mat<t_mat> && is_scalar<t_real>
 	auto [axis, angle] = rotation_axis<t_vec, t_real>(vec1, vec2);
 
 	// collinear vectors?
-	if(equals<t_real>(angle, 0, eps))
+	if(equals_0<t_real>(angle, eps))
 		return unit<t_mat>(vec1.size());
 	// antiparallel vectors? -> TODO
 	if(equals<t_real>(std::abs(angle), pi<t_real>, eps))
@@ -3986,7 +4279,7 @@ requires is_vec<t_vec> && is_quat<t_quat>
 	auto [axis, angle] = rotation_axis<t_vec, t_real>(vec1, vec2);
 
 	// collinear vectors?
-	if(equals<t_real>(angle, 0, eps))
+	if(equals_0<t_real>(angle, eps))
 		return unit<t_quat>();
 	// antiparallel vectors? -> TODO
 	//if(equals<t_real>(std::abs(angle), pi<t_real>, eps))

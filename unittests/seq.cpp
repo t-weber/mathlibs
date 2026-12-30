@@ -16,7 +16,7 @@
 
 #include <boost/test/included/unit_test.hpp>
 
-#include "variadic_algos.h"
+#include "libs/variadic_algos.h"
 
 
 template<std::size_t ...seq>
