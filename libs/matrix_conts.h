@@ -311,7 +311,7 @@ requires m::is_basic_vec<t_vec> && (!m::is_basic_mat<t_vec>)
  * operator >>
  */
 template<class t_vec>
-std::istream& operator>>(std::istream& istr, t_vec& vec)
+std::istream& operator>>(std::istream&& istr, t_vec& vec)
 requires m::is_basic_vec<t_vec> && (!m::is_basic_mat<t_vec>)
 {
 	vec.clear();
@@ -788,7 +788,7 @@ requires m::is_basic_quat<t_quat>
  * operator >>
  */
 template<class t_quat>
-std::istream& operator>>(std::istream& istr, t_quat& quat)
+std::istream& operator>>(std::istream&& istr, t_quat& quat)
 requires m::is_basic_quat<t_quat>
 {
 	using t_real = typename t_quat::value_type;
